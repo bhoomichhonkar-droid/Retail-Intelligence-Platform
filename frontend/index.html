@@ -1,30 +1,362 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AI Chatbot</title>
+    <title>RetailIQ — Intelligence Dashboard</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
-    <div class="chat-container">
-        <h1>AI Chatbot 🤖</h1>
+    <!-- LOGIN -->
+    <section id="login-screen" class="login-screen">
+        <div class="login-card">
+            <div class="brand-logo">R<span>IQ</span></div>
+            <h1>Welcome back</h1>
+            <p>Sign in to your Retail Intelligence Platform</p>
 
-        <div id="chat-box">
-            <div class="bot-message">
-                Hello! How can I help you?
+            <form id="login-form">
+                <label>Business ID</label>
+                <input id="business-id" type="number" value="1" required>
+
+                <label>Email</label>
+                <input id="email" type="email" placeholder="Enter your email" required>
+
+                <label>Password</label>
+                <input id="password" type="password" placeholder="Enter password" required>
+
+                <button type="submit" class="primary-btn">Sign In</button>
+                <p id="login-error" class="error-message"></p>
+            </form>
+        </div>
+    </section>
+
+    <!-- DASHBOARD -->
+    <div id="dashboard" class="app hidden">
+        <aside class="sidebar">
+            <div class="brand-logo">R<span>IQ</span></div>
+            <p class="sidebar-subtitle">RETAIL INTELLIGENCE</p>
+
+            <nav>
+                <a href="#overview" class="nav-link active" data-page="overview">▦ Overview</a>
+                <a href="#inventory" class="nav-link" data-page="inventory">▤ Inventory</a>
+                <a href="#sales" class="nav-link" data-page="sales">↗ Sales</a>
+                <a href="#purchases" class="nav-link" data-page="purchases">▣ Purchases</a>
+                <a href="#expenses" class="nav-link" data-page="expenses">₹ Expenses</a>
+                <a href="#assistant" class="nav-link" data-page="assistant">✧ AI Assistant</a>
+            </nav>
+
+            <div class="sidebar-bottom">
+                <div class="status-dot"></div>
+                <span>Business account</span>
+                <button id="logout-btn" class="logout-btn">Logout</button>
             </div>
+        </aside>
+
+        <main class="main-content">
+            <header class="topbar">
+                <div>
+                    <p class="eyebrow">RETAIL ANALYTICS</p>
+                    <h1 id="page-title">Dashboard Overview</h1>
+                </div>
+                <button id="refresh-btn" class="secondary-btn">↻ Refresh</button>
+            </header>
+
+            <div id="notice" class="notice hidden"></div>
+
+            <!-- OVERVIEW -->
+            <section id="page-overview" class="page">
+                <div class="welcome-row">
+                    <div>
+                        <h2>Business at a glance</h2>
+                        <p>Your store performance, all in one place.</p>
+                    </div>
+                    <span class="live-label">● LIVE DATA</span>
+                </div>
+
+                <div class="stats-grid">
+                    <article class="stat-card">
+                        <p>Total Revenue</p>
+                        <h2 id="stat-revenue">₹0</h2>
+                        <span>Sales generated</span>
+                    </article>
+                    <article class="stat-card">
+                        <p>Net Profit</p>
+                        <h2 id="stat-profit">₹0</h2>
+                        <span>After expenses</span>
+                    </article>
+                    <article class="stat-card">
+                        <p>Total Sales</p>
+                        <h2 id="stat-sales">0</h2>
+                        <span>Recorded transactions</span>
+                    </article>
+                    <article class="stat-card">
+                        <p>Inventory Items</p>
+                        <h2 id="stat-products">0</h2>
+                        <span>Products listed</span>
+                    </article>
+                </div>
+
+                <div class="content-grid">
+                    <article class="panel">
+                        <div class="panel-heading">
+                            <div>
+                                <h3>Inventory Snapshot</h3>
+                                <p>Recently added products</p>
+                            </div>
+                            <button class="text-btn" data-goto="inventory">View all →</button>
+                        </div>
+                        <div id="overview-products" class="table-wrap">
+                            <p class="muted">Loading products...</p>
+                        </div>
+                    </article>
+
+                    <article class="panel">
+                        <div class="panel-heading">
+                            <div>
+                                <h3>Profit Breakdown</h3>
+                                <p>Business financial summary</p>
+                            </div>
+                        </div>
+                        <div class="finance-row"><span>Revenue</span><strong id="finance-revenue">₹0</strong></div>
+                        <div class="finance-row"><span>Cost of goods</span><strong id="finance-cost">₹0</strong></div>
+                        <div class="finance-row"><span>Gross profit</span><strong id="finance-gross">₹0</strong></div>
+                        <div class="finance-row"><span>Expenses</span><strong id="finance-expenses">₹0</strong></div>
+                        <div class="finance-row net-row">
+    <span>Net profit</span>
+    <strong id="finance-net">₹0</strong>
+</div>
+                    </article>
+                </div>
+
+                <!-- ANALYTICS -->
+                <div class="content-grid analytics-grid">
+
+                    <article class="panel">
+                        <h3>Sales Trends</h3>
+                        <p>Daily revenue and profit</p>
+                        <div id="sales-trends-panel">
+                            <p class="muted">Loading sales trends...</p>
+                        </div>
+                    </article>
+
+                    <article class="panel">
+                        <h3>Best Sellers</h3>
+                        <p>Top-selling products</p>
+                        <div id="best-sellers-panel">
+                            <p class="muted">Loading best sellers...</p>
+                        </div>
+                    </article>
+
+                    <article class="panel">
+                        <h3>Smart Reorder Suggestions</h3>
+                        <p>Products that need replenishment</p>
+                        <div id="reorder-panel">
+                            <p class="muted">Loading reorder suggestions...</p>
+                        </div>
+                    </article>
+
+                </div>
+
+            </section>
+
+            
+
+            <!-- INVENTORY -->
+            <section id="page-inventory" class="page hidden">
+                <div class="section-heading">
+                    <div><h2>Inventory Management</h2><p>Monitor your products and stock levels.</p></div>
+                </div>
+                <div class="panel">
+                    <div class="panel" style="margin-bottom: 20px;">
+    <h3>Add New Product</h3>
+
+    <div class="form-grid">
+        <input id="new-product-name" placeholder="Product name">
+        <input id="new-product-sku" placeholder="SKU">
+        <input id="new-product-category" placeholder="Category">
+        <input id="new-product-purchase" type="number" min="0" placeholder="Purchase price">
+        <input id="new-product-selling" type="number" min="0" placeholder="Selling price">
+        <input id="new-product-stock" type="number" min="0" placeholder="Opening stock">
+        <input id="new-product-limit" type="number" min="0" value="5" placeholder="Low stock limit">
+        <input id="new-product-unit" placeholder="Unit (kg, pcs, litre)" value="pcs">
+    </div>
+
+    <button id="add-new-product-btn" class="primary-btn">Add Product</button>
+    <p id="new-product-status"></p>
+</div>
+                    <div class="toolbar">
+    <input id="product-search" placeholder="Search products...">
+
+    <input
+        type="file"
+        id="product-import-file"
+        accept=".csv,.xlsx"
+    >
+
+    <button id="import-products" class="secondary-btn">
+        Import CSV / Excel
+    </button>
+
+    <button id="load-products" class="secondary-btn">
+        Refresh inventory
+    </button>
+</div>
+
+<p id="import-status"></p>
+
+<div id="inventory-table" class="table-wrap"></div>
+                </div>
+            </section>
+
+            <!-- SALES -->
+            
+<!-- SALES -->
+<section id="page-sales" class="page hidden">
+
+    <div class="section-heading">
+        <div>
+            <h2>Sales Management</h2>
+            <p>Track sales and business revenue.</p>
+        </div>
+    </div>
+
+    <!-- SALES SUMMARY -->
+    <div class="stats-grid compact-grid">
+        <article class="stat-card">
+            <p>Total Sales</p>
+            <h2 id="sales-count">0</h2>
+        </article>
+        <article class="stat-card">
+            <p>Revenue</p>
+            <h2 id="sales-revenue">₹0</h2>
+        </article>
+        <article class="stat-card">
+            <p>Cost</p>
+            <h2 id="sales-cost">₹0</h2>
+        </article>
+        <article class="stat-card">
+            <p>Profit</p>
+            <h2 id="sales-profit">₹0</h2>
+        </article>
+    </div>
+
+    <!-- CREATE NEW SALE -->
+    <div class="panel">
+        <h3>Create New Sale</h3>
+
+        <div class="form-group">
+            <label for="sale-product">Select Product</label>
+            <select id="sale-product">
+                <option value="">Select a product</option>
+            </select>
         </div>
 
-        <div class="input-area">
-            <input type="text" id="message"
-                   placeholder="Type your message...">
-            <button onclick="sendMessage()">Send</button>
+        <div class="form-group">
+            <label for="sale-quantity">Quantity</label>
+            <input
+                type="number"
+                id="sale-quantity"
+                min="0.01"
+                step="0.01"
+                value="1"
+            >
         </div>
+
+        <button type="button" id="add-sale-item" class="secondary-btn">
+            Add Product
+        </button>
+
+        <div id="sale-cart"></div>
+
+        <h3 id="sale-total">Total: ₹0</h3>
+
+        <button type="button" id="create-sale-btn" class="primary-btn">
+            Complete Sale
+        </button>
+
+        <p id="sale-status"></p>
+    </div>
+
+    <!-- SALES RECORDS -->
+    <div class="panel">
+        <h3>Sales Records</h3>
+        <div id="sales-table" class="table-wrap"></div>
+    </div>
+
+           </section>
+
+            
+
+            <!-- PURCHASES -->
+            <section id="page-purchases" class="page hidden">
+                <div class="section-heading"><div><h2>Purchase Management</h2><p>Review supplier purchases and invoices.</p></div></div>
+                <div class="panel"><div id="purchases-table" class="table-wrap"></div></div>
+            </section>
+
+            <!-- EXPENSES -->
+            <section id="page-expenses" class="page hidden">
+                <div class="section-heading"><div><h2>Expense Management</h2><p>Monitor your business spending.</p></div></div>
+                <div class="panel">
+                    <div class="panel-heading">
+                        <h3>Expense Summary</h3>
+                        <button id="load-expenses" class="secondary-btn">Refresh</button>
+                    </div>
+                    <div id="expense-summary" class="stats-grid compact-grid"></div>
+                    <div class="panel" style="margin: 20px 0;">
+    <h3>Add New Expense</h3>
+
+    <label for="expense-title">Expense Title</label>
+    <input id="expense-title" type="text"
+        placeholder="e.g. Electricity Bill">
+
+    <label for="expense-category">Category</label>
+    <select id="expense-category">
+        <option value="">Select Category</option>
+        <option value="Utilities">Utilities</option>
+        <option value="Transportation">Transportation</option>
+        <option value="Rent">Rent</option>
+        <option value="Salaries">Salaries</option>
+        <option value="Maintenance">Maintenance</option>
+        <option value="Marketing">Marketing</option>
+        <option value="Other">Other</option>
+    </select>
+
+    <label for="expense-amount">Amount (₹)</label>
+    <input id="expense-amount" type="number"
+        min="0.01" step="0.01" placeholder="Enter amount">
+
+    <label for="expense-description">Description</label>
+    <textarea id="expense-description"
+        placeholder="Optional details"></textarea>
+
+    <button type="button" id="add-expense-btn"
+        class="primary-btn">Save Expense</button>
+
+    <p id="expense-status"></p>
+</div>
+                    <div id="expenses-table" class="table-wrap"></div>
+                </div>
+            </section>
+
+            <!-- AI ASSISTANT -->
+            <section id="page-assistant" class="page hidden">
+                <div class="section-heading"><div><h2>AI Business Assistant</h2><p>Ask questions and get AI-powered business insights.</p></div></div>
+                <div class="chat-panel">
+                    <div id="chat-box">
+                        <div class="bot-message">Hello! I'm your Retail AI Assistant. How can I help you today?</div>
+                    </div>
+                    <form id="chat-form" class="chat-input-area">
+                        <input id="message" type="text" placeholder="Ask about your retail business..." required>
+                        <button type="submit" class="primary-btn">Send</button>
+                    </form>
+                    <button id="reset-chat" class="text-btn reset-btn">Reset conversation</button>
+                </div>
+            </section>
+        </main>
     </div>
 
     <script src="script.js"></script>
 </body>
 </html>
+ isko update kardo

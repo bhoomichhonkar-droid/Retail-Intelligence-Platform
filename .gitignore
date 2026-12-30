@@ -29,3 +29,9 @@ __pycache__/
 # OS
 .DS_Store
 Thumbs.db
+
+# Local backup folder
+backup_before_auth/
+
+# Local utility scripts
+reset_password.py
