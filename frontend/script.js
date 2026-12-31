@@ -112,6 +112,75 @@ $("login-form").addEventListener("submit", async (event) => {
     }
 });
 
+// REGISTER FORM TOGGLE
+$("show-register").addEventListener("click", (event) => {
+    event.preventDefault();
+
+    $("login-form").classList.add("hidden");
+    $("register-toggle").classList.add("hidden");
+    $("register-section").classList.remove("hidden");
+    $("login-error").textContent = "";
+});
+
+$("back-to-login").addEventListener("click", () => {
+    $("register-section").classList.add("hidden");
+    $("login-form").classList.remove("hidden");
+    $("register-toggle").classList.remove("hidden");
+    $("register-message").textContent = "";
+});
+
+// REGISTER NEW BUSINESS
+$("register-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    const button = event.submitter;
+    const message = $("register-message");
+
+    button.disabled = true;
+    button.textContent = "Creating account...";
+    message.textContent = "";
+
+    try {
+        const response = await fetch(API + "/auth/register", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                business_name: $("register-business-name").value.trim(),
+                name: $("register-name").value.trim(),
+                email: $("register-email").value.trim(),
+                password: $("register-password").value
+            })
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+            throw new Error(data.detail || "Registration failed");
+        }
+
+        message.textContent =
+            `Account created successfully! Your Business ID is: ${data.business_id}. Please save it and login.`;
+
+        message.style.color = "green";
+
+        $("business-id").value = data.business_id;
+        $("email").value = data.email;
+
+        $("register-form").reset();
+
+    } catch (error) {
+        message.textContent = error.message;
+        message.style.color = "red";
+    } finally {
+        button.disabled = false;
+        button.textContent = "Create Account";
+    }
+});
+
+
+
 $("logout-btn").addEventListener("click", logout);
 
 // NAVIGATION
@@ -166,7 +235,10 @@ async function loadDashboard() {
             api("/business/profit"),
             api("/analytics/sales-trends"),
             api("/analytics/best-sellers"),
-            api("/analytics/reorder-suggestions")
+            api("/analytics/reorder-suggestions"),
+            api("/analytics/business-health"),
+            api("/analytics/product-profitability")
+
         ]);
 
         const failed = [];
@@ -188,6 +260,8 @@ async function loadDashboard() {
         const trendsData = getResult(6, { trends: [] }, "Sales trends");
         const bestSellersData = getResult(7, { best_sellers: [] }, "Best sellers");
         const reorderData = getResult(8, { suggestions: [] }, "Reorder suggestions");
+        const healthData = getResult(9, {}, "Business health");
+        const profitabilityData = getResult(10, { products: [] }, "Product profitability");
 
         products = Array.isArray(productData)
             ? productData : productData.products || [];
@@ -205,6 +279,8 @@ async function loadDashboard() {
         renderSalesTrends(trendsData);
         renderBestSellers(bestSellersData);
         renderReorderSuggestions(reorderData);
+        renderBusinessHealth(healthData);
+        renderProductProfitability(profitabilityData);
         renderInventory(products);
         renderSales(summary);
         renderSaleForm();
@@ -241,83 +317,333 @@ function updateOverview(summary, profit) {
 
     $("overview-products").innerHTML = productTable(products.slice(0, 5));
 }
+function renderBusinessHealth(data) {
+    const hasData =
+        data.health_score !== null &&
+        data.health_score !== undefined;
+
+    const score = hasData
+        ? Math.max(0, Math.min(100, Number(data.health_score)))
+        : null;
+
+    $("health-score").textContent = hasData ? score : "--";
+    $("health-status").textContent =
+        data.health_status || "Unknown";
+
+    $("health-margin").textContent = hasData
+        ? `${Number(data.profit_margin_percent || 0).toFixed(1)}%`
+        : "--";
+
+    $("health-inventory").textContent = hasData
+        ? `${Number(data.inventory_risk_percent || 0).toFixed(1)}%`
+        : "--";
+
+    $("health-expenses").textContent = hasData
+        ? `${Number(data.expense_pressure_percent || 0).toFixed(1)}%`
+        : "--";
+
+    $("health-progress-bar").style.width =
+        hasData ? `${score}%` : "0%";
+
+    const recommendations = data.recommendations || [];
+
+    $("health-recommendations").innerHTML = recommendations.length
+        ? recommendations.map(item => `
+            <div class="health-recommendation">
+                <strong>${escapeHTML(item.title || "Recommendation")}</strong>
+                <p>${escapeHTML(item.action || "")}</p>
+            </div>
+        `).join("")
+        : '<p class="muted">No recommendations available.</p>';
+}
+function renderProductProfitability(data) {
+    const products = data.products || [];
+    const target = $("product-profitability-panel");
+
+    if (!target) return;
+
+    const soldProducts = products.filter(
+        product => Number(product.units_sold || 0) > 0
+    );
+
+    const unsoldProducts = products.filter(
+        product => Number(product.units_sold || 0) <= 0
+    );
+
+    if (!products.length) {
+        target.innerHTML =
+            '<p class="muted">No product data available yet.</p>';
+        return;
+    }
+
+    target.innerHTML = `
+        <h4>Top Performing Products</h4>
+
+        ${soldProducts.length ? `
+            <div class="profitability-list">
+                ${soldProducts.map(product => `
+                    <div class="profitability-item">
+                        <div class="profitability-info">
+                            <strong>${escapeHTML(product.product_name)}</strong>
+                            <span>${Number(product.units_sold)} units sold</span>
+                        </div>
+                        <div class="profitability-numbers">
+                            <strong>${money(Number(product.gross_profit || 0))}</strong>
+                            <span>${Number(product.profit_margin_percent || 0).toFixed(1)}% margin</span>
+                        </div>
+                    </div>
+                `).join("")}
+            </div>
+        ` : '<p class="muted">No sales recorded yet.</p>'}
+
+        <h4 style="margin-top:20px;">Products With No Sales</h4>
+
+        ${unsoldProducts.length ? `
+            <div class="profitability-list">
+                ${unsoldProducts.map(product => `
+                    <div class="profitability-item">
+                        <div class="profitability-info">
+                            <strong>${escapeHTML(product.product_name)}</strong>
+                            <span>${escapeHTML(product.sku || "-")}</span>
+                        </div>
+                        <div class="profitability-numbers">
+                            <strong>₹0</strong>
+                            <span>No sales yet</span>
+                        </div>
+                    </div>
+                `).join("")}
+            </div>
+        ` : '<p class="muted">All products have recorded sales.</p>'}
+    `;
+}
+
 function renderSalesTrends(data) {
     const rows = data.trends || [];
     const target = $("sales-trends-panel");
+
+    if (!target) return;
+
+    const existingChart = Chart.getChart("salesTrendsChart");
+    if (existingChart) {
+        existingChart.destroy();
+    }
 
     if (!rows.length) {
         target.innerHTML = '<p class="muted">No sales recorded yet.</p>';
         return;
     }
 
-    const maxRevenue = Math.max(
-        ...rows.map(row => Number(row.revenue || 0)),
-        1
+    const labels = rows.map(row =>
+        String(row.date || "-").replace(
+            /&amp;#x([0-9a-f]+);/gi,
+            (_, code) => String.fromCharCode(parseInt(code, 16))
+        )
     );
 
-    target.innerHTML = `
-        <div class="sales-chart">
-            ${rows.map(row => {
-                const revenue = Number(row.revenue || 0);
-                const width = (revenue / maxRevenue) * 100;
+    const revenue = rows.map(row => Number(row.revenue || 0));
+    const profit = rows.map(row => Number(row.profit || 0));
 
-                return `
-                    <div class="chart-row">
-                        <div class="chart-label">
-                            <span>${escapeHTML(row.date || "-")}</span>
-                            <strong>${money(revenue)}</strong>
-                        </div>
-                        <div class="chart-track">
-                            <div class="chart-bar"
-                                 style="width: ${width}%">
-                            </div>
-                        </div>
-                    </div>
-                `;
-            }).join("")}
+    target.innerHTML = `
+        <div style="position:relative; width:100%; height:280px;">
+            <canvas id="salesTrendsChart"></canvas>
         </div>
     `;
+
+    new Chart($("salesTrendsChart"), {
+        data: {
+            labels: labels,
+            datasets: [
+                {
+                    type: "bar",
+                    label: "Revenue",
+                    data: revenue,
+                    backgroundColor: "rgba(99, 91, 219, 0.75)",
+                    borderRadius: 6,
+                    order: 2
+                },
+                {
+                    type: "line",
+                    label: "Profit",
+                    data: profit,
+                    borderColor: "#16A085",
+                    backgroundColor: "#16A085",
+                    borderWidth: 3,
+                    pointRadius: 4,
+                    pointHoverRadius: 6,
+                    tension: 0.35,
+                    fill: false,
+                    order: 1
+                }
+            ]
+        },
+
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+
+            interaction: {
+                mode: "index",
+                intersect: false
+            },
+
+            plugins: {
+                legend: {
+                    position: "bottom"
+                },
+
+                tooltip: {
+                    callbacks: {
+                        label: function(context) {
+                            return context.dataset.label + ": " +
+                                money(context.parsed.y);
+                        }
+                    }
+                }
+            },
+
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    ticks: {
+                        callback: function(value) {
+                            return "₹" + Number(value).toLocaleString("en-IN");
+                        }
+                    }
+                },
+
+                x: {
+                    grid: {
+                        display: false
+                    }
+                }
+            }
+        }
+    });
 }
+
+
 function renderBestSellers(data) {
     const rows = data.best_sellers || [];
     const target = $("best-sellers-panel");
+
+    if (!target) return;
+
+    const existingChart = Chart.getChart("bestSellersChart");
+    if (existingChart) {
+        existingChart.destroy();
+    }
 
     if (!rows.length) {
         target.innerHTML = '<p class="muted">No sales data available yet.</p>';
         return;
     }
 
-    const maxSold = Math.max(
-        ...rows.map(row => Number(row.units_sold || 0)),
-        1
-    );
+    const topProducts = rows.slice(0, 5);
+
+    const chartColors = [
+        "#635BDB",
+        "#16A085",
+        "#F59E0B",
+        "#EC4899",
+        "#3B82F6"
+    ];
 
     target.innerHTML = `
-        <div class="sales-chart">
-            ${rows.map((row, index) => {
-                const sold = Number(row.units_sold || 0);
-                const width = (sold / maxSold) * 100;
+        <div style="
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 24px;
+            flex-wrap: wrap;
+            padding: 12px 0;
+        ">
+            <div style="
+                position: relative;
+                width: 220px;
+                height: 220px;
+            ">
+                <canvas id="bestSellersChart"></canvas>
+            </div>
 
-                return `
-                    <div class="chart-row">
-                        <div class="chart-label">
-                            <span>
-                                <strong>#${index + 1}</strong>
-                                ${escapeHTML(row.product_name || "-")}
-                            </span>
-                            <strong>${sold} sold</strong>
+            <div style="
+                flex: 1;
+                min-width: 180px;
+            ">
+                ${topProducts.map((row, index) => `
+                    <div style="
+                        display: flex;
+                        align-items: center;
+                        gap: 9px;
+                        margin-bottom: 16px;
+                    ">
+                        <span style="
+                            width: 11px;
+                            height: 11px;
+                            border-radius: 50%;
+                            flex-shrink: 0;
+                            background: ${chartColors[index]};
+                        "></span>
+
+                        <div style="flex: 1; min-width: 0;">
+                            <strong style="
+                                display: block;
+                                font-size: 13px;
+                            ">
+                                ${escapeHTML(row.name || "-")}
+                            </strong>
+
+                            <small class="muted">
+                                ${Number(row.units_sold || 0)} units sold
+                            </small>
                         </div>
-                        <div class="chart-track">
-                            <div class="chart-bar"
-                                 style="width: ${width}%">
-                            </div>
-                        </div>
-                        <small>${money(row.revenue)} revenue</small>
+
+                        <strong style="font-size: 12px;">
+                            ${money(row.revenue)}
+                        </strong>
                     </div>
-                `;
-            }).join("")}
+                `).join("")}
+            </div>
         </div>
     `;
+
+    new Chart($("bestSellersChart"), {
+        type: "doughnut",
+
+        data: {
+            labels: topProducts.map(row => row.name || "Product"),
+
+            datasets: [{
+                data: topProducts.map(
+                    row => Number(row.units_sold || 0)
+                ),
+                backgroundColor: chartColors.slice(0, topProducts.length),
+                borderWidth: 3,
+                borderColor: "#ffffff",
+                hoverOffset: 8
+            }]
+        },
+
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: "68%",
+
+            plugins: {
+                legend: {
+                    display: false
+                },
+
+                tooltip: {
+                    callbacks: {
+                        label: function(context) {
+                            return context.label + ": " +
+                                context.parsed + " units sold";
+                        }
+                    }
+                }
+            }
+        }
+    });
 }
 function renderReorderSuggestions(data) {
     const rows = data.suggestions || [];
@@ -433,15 +759,9 @@ function renderInventory(items) {
     $("inventory-table").innerHTML =
         alertHTML + productTable(items);
 }
-function renderInventory(items) {
-    // existing code
-}
 
-// YAHAN NAYA EDIT/DELETE CODE PASTE KARNA HAI
 
-$("product-search").addEventListener("input", event => {
-    // existing code
-});
+
 
 $("product-search").addEventListener("input", event => {
     const query = event.target.value.toLowerCase();
@@ -451,6 +771,69 @@ $("product-search").addEventListener("input", event => {
             String(value || "").toLowerCase().includes(query)
         )
     ));
+});
+
+// EDIT PRODUCT
+$("inventory-table").addEventListener("click", async event => {
+    const editBtn = event.target.closest(".edit-product-btn");
+    const deleteBtn = event.target.closest(".delete-product-btn");
+
+    if (editBtn) {
+        const id = Number(editBtn.dataset.id);
+        const product = products.find(p => Number(p.id) === id);
+
+        if (!product) return;
+
+        const name = prompt("Product name:", product.name);
+        if (name === null) return;
+
+        const selling = prompt("Selling price:", product.selling_price);
+        if (selling === null) return;
+
+        const purchase = prompt("Purchase price:", product.purchase_price);
+        if (purchase === null) return;
+
+        const stock = prompt("Stock quantity:", product.stock_quantity);
+        if (stock === null) return;
+
+        try {
+            await api(`/products/${id}`, {
+                method: "PUT",
+                body: JSON.stringify({
+                    ...product,
+                    name: name.trim(),
+                    selling_price: Number(selling),
+                    purchase_price: Number(purchase),
+                    stock_quantity: Number(stock)
+                })
+            });
+
+            alert("Product updated successfully!");
+            await loadDashboard();
+        } catch (error) {
+            alert(error.message);
+        }
+    }
+
+    if (deleteBtn) {
+        const id = Number(deleteBtn.dataset.id);
+        const product = products.find(p => Number(p.id) === id);
+
+        if (!product) return;
+
+        if (!confirm(`Delete ${product.name}?`)) return;
+
+        try {
+            await api(`/products/${id}`, {
+                method: "DELETE"
+            });
+
+            alert("Product deleted successfully!");
+            await loadDashboard();
+        } catch (error) {
+            alert(error.message);
+        }
+    }
 });
 
 $("load-products").addEventListener("click", loadDashboard);
@@ -775,6 +1158,7 @@ function renderPurchases() {
 
 
 // INVOICE SCANNER UI
+
     
 
 // INVOICE SCANNER + MANUAL PURCHASE UI
@@ -806,31 +1190,48 @@ function ensureInvoiceScannerUI() {
             </button>
         </div>
 
-        <div id="manual-purchase-panel" class="panel">
+                <div id="manual-purchase-panel" class="panel">
             <h3>Manual Purchase Entry</h3>
             <p class="muted">
                 Create a purchase manually when invoice scanning
                 is unavailable.
             </p>
 
-            <label>Supplier</label>
-            <select id="manual-supplier">
-                <option value="">Loading suppliers...</option>
-            </select>
+            <div class="purchase-form-grid">
+                <div class="purchase-field">
+                    <label for="manual-supplier">Existing Supplier (Optional)</label>
+                    <select id="manual-supplier">
+                        <option value="">No supplier selected</option>
+                    </select>
+                </div>
 
-            <label>Invoice Number</label>
-            <input id="manual-invoice-number"
-                placeholder="Enter invoice number">
+                <div class="purchase-field">
+                    <label for="manual-supplier-name">Supplier Name (Optional)</label>
+                    <input
+                        id="manual-supplier-name"
+                        type="text"
+                        placeholder="Enter a new supplier name"
+                    >
+                </div>
+
+                <div class="purchase-field">
+                    <label for="manual-invoice-number">Invoice Number</label>
+                    <input id="manual-invoice-number"
+                        placeholder="Enter invoice number">
+                </div>
+            </div>
 
             <div id="manual-purchase-items"></div>
 
-            <button id="add-manual-item" class="secondary-btn">
-                + Add Product
-            </button>
+            <div class="purchase-actions">
+                <button type="button" id="add-manual-item" class="secondary-btn">
+                    + Add Product
+                </button>
 
-            <button id="save-manual-purchase">
-                Save Purchase
-            </button>
+                <button type="button" id="save-manual-purchase">
+                    Save Purchase
+                </button>
+            </div>
 
             <p id="manual-purchase-status" class="muted"></p>
         </div>
@@ -933,11 +1334,14 @@ function addManualPurchaseRow() {
     container.appendChild(row);
 }
 
+
 async function saveManualPurchase() {
     const status = $("manual-purchase-status");
     const button = $("save-manual-purchase");
 
-    const supplierId = Number($("manual-supplier").value);
+    let supplierId = Number($("manual-supplier").value) || null;
+    const supplierName = $("manual-supplier-name").value.trim();
+
     const invoiceNumber =
         $("manual-invoice-number").value.trim();
 
@@ -952,11 +1356,6 @@ async function saveManualPurchase() {
         quantity: Number(row.querySelector(".manual-quantity").value),
         purchase_price: Number(row.querySelector(".manual-price").value)
     }));
-
-    if (!supplierId) {
-        status.textContent = "Please select a supplier.";
-        return;
-    }
 
     if (!items.length || items.some(item =>
         !item.product_id ||
@@ -973,6 +1372,28 @@ async function saveManualPurchase() {
     button.disabled = true;
 
     try {
+        // Add new supplier only when a name is entered
+        if (supplierName) {
+            const existingSupplier = manualPurchaseSuppliers.find(
+                s => s.name.trim().toLowerCase() === supplierName.toLowerCase()
+            );
+
+            if (existingSupplier) {
+                supplierId = existingSupplier.id;
+            } else {
+                const newSupplier = await api("/purchases/suppliers/", {
+                    method: "POST",
+                    body: JSON.stringify({
+                        name: supplierName,
+                        phone: null,
+                        email: null
+                    })
+                });
+
+                supplierId = newSupplier.supplier_id;
+            }
+        }
+
         const result = await api("/purchases/", {
             method: "POST",
             body: JSON.stringify({
@@ -985,6 +1406,8 @@ async function saveManualPurchase() {
         status.textContent =
             `Purchase #${result.purchase_id} created successfully!`;
 
+        $("manual-supplier").value = "";
+        $("manual-supplier-name").value = "";
         $("manual-invoice-number").value = "";
         $("manual-purchase-items").innerHTML = "";
 
@@ -998,6 +1421,8 @@ async function saveManualPurchase() {
         button.disabled = false;
     }
 }
+
+
 
 
 // SCAN SUPPLIER INVOICE
@@ -1064,8 +1489,22 @@ async function scanSupplierInvoice() {
                 ${escapeHTML(data.supplier_name || "Not detected")}
             </p>
             <p><strong>Matched supplier:</strong>
-                ${escapeHTML(data.matched_supplier?.name || "Not matched")}
+                <span id="matched-supplier-name">
+                    ${escapeHTML(data.matched_supplier?.name || "Not matched")}
+                </span>
             </p>
+            ${!supplierMatched ? `
+                <div class="purchase-field">
+                    <label for="invoice-new-supplier-name">Add Supplier (Optional)</label>
+                    <input id="invoice-new-supplier-name"
+                        type="text"
+                        value="${escapeHTML(data.supplier_name || "")}"
+                        placeholder="Enter supplier name">
+                    <button type="button" id="add-invoice-supplier-btn">
+                        Add Supplier
+                    </button>
+                </div>
+            ` : ""}
 
             <table>
                 <thead>
@@ -1088,10 +1527,48 @@ async function scanSupplierInvoice() {
                 </tbody>
             </table>
         `;
+                const addSupplierButton = $("add-invoice-supplier-btn");
 
-        if (supplierMatched && allProductsMatched) {
+        if (addSupplierButton) {
+            addSupplierButton.addEventListener("click", async () => {
+                const input = $("invoice-new-supplier-name");
+                const supplierName = input.value.trim();
+
+                if (!supplierName) {
+                    status.textContent = "Please enter supplier name.";
+                    return;
+                }
+
+                addSupplierButton.disabled = true;
+
+                try {
+                    const result = await api("/purchases/suppliers/", {
+                        method: "POST",
+                        body: JSON.stringify({
+                            name: supplierName
+                        })
+                    });
+
+                    scannedInvoiceDraft.matched_supplier = {
+                        id: result.supplier_id,
+                        name: supplierName
+                    };
+
+                    $("matched-supplier-name").textContent = supplierName;
+                    input.disabled = true;
+                    addSupplierButton.textContent = "Supplier Added";
+
+                    status.textContent = "Supplier added successfully.";
+
+                } catch (error) {
+                    status.textContent = error.message;
+                    addSupplierButton.disabled = false;
+                }
+            });
+        }
+        if (allProductsMatched) {
             $("confirm-invoice-btn").disabled = false;
-            status.textContent = "Scan complete. Review the details before confirming.";
+            status.textContent = "Scan complete. Supplier is optional. Review before confirming.";
         } else {
             status.textContent =
                 "Some supplier or products could not be matched. Add or match them before creating this purchase.";
@@ -1112,15 +1589,14 @@ async function confirmScannedInvoice() {
     const data = scannedInvoiceDraft;
     const button = $("confirm-invoice-btn");
 
-    if (
-        !data.matched_supplier?.id ||
-        !data.items?.length ||
-        !data.items.every(item => item.matched_product?.id)
-    ) {
-        $("invoice-scan-status").textContent =
-            "Supplier and all products must be matched first.";
-        return;
-    }
+   if (
+    !data.items?.length ||
+    !data.items.every(item => item.matched_product?.id)
+) {
+    $("invoice-scan-status").textContent =
+        "All products must be matched before confirming.";
+    return;
+}
 
     button.disabled = true;
 
@@ -1128,7 +1604,7 @@ async function confirmScannedInvoice() {
         const result = await api("/purchases/", {
             method: "POST",
             body: JSON.stringify({
-                supplier_id: data.matched_supplier.id,
+                supplier_id: data.matched_supplier.id|| null,
                 invoice_number: data.invoice_number || null,
                 items: data.items.map(item => ({
                     product_id: item.matched_product.id,
@@ -1348,11 +1824,11 @@ $("reset-chat").addEventListener("click", async () => {
     }
 });
 
-restoreChat();
-
-ensureInvoiceScannerUI();
-
 // RESTORE SESSION
 if (token) {
     showDashboard();
 }
+
+restoreChat();
+
+ensureInvoiceScannerUI();

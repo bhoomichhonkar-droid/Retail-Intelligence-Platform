@@ -25,7 +25,9 @@ if not api_key:
 
 client = genai.Client(api_key=api_key)
 
-app = FastAPI()
+app = FastAPI(
+    swagger_ui_parameters={"persistAuthorization": True}
+)
 
 app.include_router(products_router)
 app.include_router(sales_router)
@@ -327,6 +329,171 @@ def business_profit(
 
     finally:
         conn.close()
+
+@app.get("/analytics/business-health")
+def business_health(
+    current_user: dict = Depends(get_current_user)
+):
+    business_id = current_user["business_id"]
+    conn = get_connection()
+
+    try:
+        sales = conn.execute("""
+            SELECT
+                COUNT(*) AS total_sales,
+                COALESCE(SUM(total_amount), 0) AS revenue,
+                COALESCE(SUM(total_cost), 0) AS cost
+            FROM sales
+            WHERE business_id = ?
+        """, (business_id,)).fetchone()
+
+        expenses = conn.execute("""
+            SELECT COALESCE(SUM(amount), 0) AS total
+            FROM expenses
+            WHERE business_id = ?
+        """, (business_id,)).fetchone()
+
+        inventory = conn.execute("""
+            SELECT
+                COUNT(*) AS total_products,
+                SUM(CASE
+                    WHEN stock_quantity <= low_stock_limit
+                    THEN 1 ELSE 0
+                END) AS low_stock
+            FROM products
+            WHERE business_id = ?
+        """, (business_id,)).fetchone()
+
+        revenue = float(sales["revenue"] or 0)
+        cost = float(sales["cost"] or 0)
+        total_expenses = float(expenses["total"] or 0)
+
+        gross_profit = revenue - cost
+        net_profit = gross_profit - total_expenses
+
+        profit_margin = (
+            (gross_profit / revenue) * 100
+            if revenue > 0 else 0
+        )
+
+        total_products = int(inventory["total_products"] or 0)
+        low_stock = int(inventory["low_stock"] or 0)
+
+        inventory_risk = (
+            (low_stock / total_products) * 100
+            if total_products > 0 else 0
+        )
+
+        expense_pressure = (
+            (total_expenses / revenue) * 100
+            if revenue > 0 else (100 if total_expenses > 0 else 0)
+        )
+
+        has_business_data = (
+            int(sales["total_sales"] or 0) > 0
+            or total_products > 0
+            or total_expenses > 0
+        )
+
+        if not has_business_data:
+            return {
+                "health_score": None,
+                "health_status": "Insufficient Data",
+                "total_sales": 0,
+                "revenue": 0,
+                "gross_profit": 0,
+                "net_profit": 0,
+                "profit_margin_percent": 0,
+                "inventory_risk_percent": 0,
+                "expense_pressure_percent": 0,
+                "low_stock_products": 0,
+                "recommendations": [{
+                    "priority": "LOW",
+                    "title": "Add business data",
+                    "action": "Record sales, products and expenses to calculate business health."
+                }]
+            }
+
+        score = 100
+
+        if net_profit < 0:
+            score -= 25
+
+        if profit_margin < 10:
+            score -= 20
+
+        if inventory_risk > 50:
+            score -= 25
+        elif inventory_risk > 25:
+            score -= 15
+        elif inventory_risk > 0:
+            score -= 8
+
+        if expense_pressure > 50:
+            score -= 20
+        elif expense_pressure > 30:
+            score -= 10
+
+        score = max(0, min(100, score))
+
+        recommendations = []
+
+        if net_profit < 0:
+            recommendations.append({
+                "priority": "HIGH",
+                "title": "Improve profitability",
+                "action": "Your expenses exceed gross profit. Review operating costs and product margins."
+            })
+
+        if profit_margin < 10:
+            recommendations.append({
+                "priority": "HIGH",
+                "title": "Review product margins",
+                "action": "Check purchase and selling prices to improve gross profit margin."
+            })
+
+        if low_stock > 0:
+            recommendations.append({
+                "priority": "HIGH",
+                "title": "Restock inventory",
+                "action": f"{low_stock} products are at or below their low-stock limits. Review reorder suggestions."
+            })
+
+        if expense_pressure > 30:
+            recommendations.append({
+                "priority": "MEDIUM",
+                "title": "Monitor expenses",
+                "action": "Operating expenses are high compared with recorded sales revenue."
+            })
+
+        if not recommendations:
+            recommendations.append({
+                "priority": "LOW",
+                "title": "Maintain performance",
+                "action": "Continue monitoring sales, margins and stock levels."
+            })
+
+        return {
+            "health_score": score,
+            "health_status": (
+                "Healthy" if score >= 75
+                else "Needs Attention" if score >= 45
+                else "Critical"
+            ),
+            "total_sales": int(sales["total_sales"] or 0),
+            "revenue": round(revenue, 2),
+            "gross_profit": round(gross_profit, 2),
+            "net_profit": round(net_profit, 2),
+            "profit_margin_percent": round(profit_margin, 2),
+            "inventory_risk_percent": round(inventory_risk, 2),
+            "expense_pressure_percent": round(expense_pressure, 2),
+            "low_stock_products": low_stock,
+            "recommendations": recommendations[:3]
+        }
+
+    finally:
+        conn.close()
+
         # RETAIL ANALYTICS
 
 @app.get("/analytics/sales-trends")
@@ -460,6 +627,61 @@ def reorder_suggestions(
     finally:
         conn.close()
 
+@app.get("/analytics/product-profitability")
+def product_profitability(
+    current_user: dict = Depends(get_current_user)
+):
+    business_id = current_user["business_id"]
+    conn = get_connection()
+
+    try:
+        rows = conn.execute("""
+            SELECT
+                p.id AS product_id,
+                p.name AS product_name,
+                p.sku,
+                COALESCE(SUM(si.quantity), 0) AS units_sold,
+                COALESCE(SUM(si.subtotal), 0) AS revenue,
+                COALESCE(SUM(si.quantity * si.cost_price), 0) AS total_cost,
+                COALESCE(
+                    SUM(si.subtotal) -
+                    SUM(si.quantity * si.cost_price), 0
+                ) AS gross_profit
+            FROM products p
+            LEFT JOIN sale_items si
+                ON si.product_id = p.id
+                AND si.business_id = p.business_id
+            WHERE p.business_id = ?
+            GROUP BY p.id, p.name, p.sku
+            ORDER BY gross_profit DESC
+        """, (business_id,)).fetchall()
+
+        products_data = []
+
+        for row in rows:
+            item = dict(row)
+            revenue = float(item["revenue"] or 0)
+            profit = float(item["gross_profit"] or 0)
+
+            item["profit_margin_percent"] = round(
+                (profit / revenue) * 100, 2
+            ) if revenue > 0 else 0
+
+            item["revenue"] = round(revenue, 2)
+            item["total_cost"] = round(
+                float(item["total_cost"] or 0), 2
+            )
+            item["gross_profit"] = round(profit, 2)
+
+            products_data.append(item)
+
+        return {
+            "products": products_data,
+            "total_products_analyzed": len(products_data)
+        }
+
+    finally:
+        conn.close()
 
 
 @app.post("/purchases/scan-invoice")

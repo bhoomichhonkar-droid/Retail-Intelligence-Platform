@@ -28,6 +28,42 @@
                 <button type="submit" class="primary-btn">Sign In</button>
                 <p id="login-error" class="error-message"></p>
             </form>
+            <div id="register-section" class="hidden">
+    <h2>Create Business Account</h2>
+
+    <form id="register-form">
+        <label>Business Name</label>
+        <input id="register-business-name" required
+            placeholder="Enter business name">
+
+        <label>Owner Name</label>
+        <input id="register-name" required
+            placeholder="Enter your name">
+
+        <label>Email</label>
+        <input id="register-email" type="email" required
+            placeholder="Enter email">
+
+        <label>Password</label>
+        <input id="register-password" type="password"
+            minlength="8" required placeholder="Minimum 8 characters">
+
+        <button type="submit" class="primary-btn">
+            Create Account
+        </button>
+
+        <p id="register-message"></p>
+    </form>
+
+    <button type="button" id="back-to-login" class="secondary-btn">
+        Back to Login
+    </button>
+</div>
+
+<p id="register-toggle">
+    New to RetailIQ?
+    <a href="#" id="show-register">Create an account</a>
+</p>
         </div>
     </section>
 
@@ -128,6 +164,47 @@
 </div>
                     </article>
                 </div>
+                <!-- BUSINESS HEALTH -->
+<div class="panel business-health-panel">
+    <div class="health-header">
+        <div>
+            <h3>Business Health Intelligence</h3>
+            <p>Real-time analysis of your store performance</p>
+        </div>
+        <span id="health-status" class="health-status">Analyzing...</span>
+    </div>
+
+    <div class="health-main">
+        <div class="health-score">
+            <strong id="health-score">--</strong>
+            <span>/ 100</span>
+        </div>
+
+        <div class="health-progress">
+            <div id="health-progress-bar"></div>
+        </div>
+    </div>
+
+    <div class="health-metrics">
+        <div>
+            <span>Profit Margin</span>
+            <strong id="health-margin">0%</strong>
+        </div>
+        <div>
+            <span>Inventory Risk</span>
+            <strong id="health-inventory">0%</strong>
+        </div>
+        <div>
+            <span>Expense Pressure</span>
+            <strong id="health-expenses">0%</strong>
+        </div>
+    </div>
+
+    <h4>Recommended Actions</h4>
+    <div id="health-recommendations">
+        <p class="muted">Loading recommendations...</p>
+    </div>
+</div>
 
                 <!-- ANALYTICS -->
                 <div class="content-grid analytics-grid">
@@ -147,6 +224,17 @@
                             <p class="muted">Loading best sellers...</p>
                         </div>
                     </article>
+                    <article class="panel">
+    <h3>Product Profitability</h3>
+    <p>Understand which products generate the most profit</p>
+
+    <div id="product-profitability-panel">
+        <p class="muted">Loading product profitability...</p>
+    </div>
+</article>
+
+
+
 
                     <article class="panel">
                         <h3>Smart Reorder Suggestions</h3>
@@ -356,7 +444,7 @@
         </main>
     </div>
 
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="script.js"></script>
 </body>
 </html>
- isko update kardo

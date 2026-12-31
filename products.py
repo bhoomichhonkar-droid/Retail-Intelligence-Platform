@@ -1,6 +1,8 @@
 import csv
 import io
 import sqlite3
+import re
+from unicodedata import category
 from fastapi import APIRouter, HTTPException, Depends, UploadFile, File
 from pydantic import BaseModel, Field
 from typing import Optional
@@ -24,7 +26,47 @@ class Product(BaseModel):
 
 
 def normalize_header(value):
-    return str(value or "").strip().lower().replace(" ", "_").replace("-", "_")
+    text = str(value or "").strip().lower()
+    text = re.sub(r"[^a-z0-9]+", "_", text).strip("_")
+
+    aliases = {
+        "product": "name",
+        "product_name": "name",
+        "item": "name",
+        "item_name": "name",
+        "product_title": "name",
+
+        "code": "sku",
+        "product_code": "sku",
+        "barcode": "sku",
+
+        "mrp": "selling_price",
+        "price": "selling_price",
+        "rate": "selling_price",
+        "sale_price": "selling_price",
+        "retail_price": "selling_price",
+
+        "cost": "purchase_price",
+        "cost_price": "purchase_price",
+        "buying_price": "purchase_price",
+        "purchase_rate": "purchase_price",
+
+        "qty": "stock_quantity",
+        "quantity": "stock_quantity",
+        "stock": "stock_quantity",
+        "available_stock": "stock_quantity",
+        "current_stock": "stock_quantity",
+
+        "reorder_level": "low_stock_limit",
+        "minimum_stock": "low_stock_limit",
+        "min_stock": "low_stock_limit",
+
+        "measurement_unit": "unit",
+        "uom": "unit",
+        "product_category": "category"
+    }
+
+    return aliases.get(text, text)
 
 
 def parse_number(value, default, field_name):
@@ -115,29 +157,80 @@ async def import_products(
                 unit = str(unit_value).strip() if unit_value is not None else ""
                 unit = unit or "pcs"
 
-                purchase_price = parse_number(values.get("purchase_price"), 0, "purchase_price")
-                selling_price = parse_number(values.get("selling_price"), 0, "selling_price")
-                stock_quantity = parse_number(values.get("stock_quantity"), 0, "stock_quantity")
-                low_stock_limit = parse_number(values.get("low_stock_limit"), 5, "low_stock_limit")
+                existing = None
+                if sku:
+                    existing = conn.execute(
+                        """
+                        SELECT * FROM products
+                        WHERE business_id=? AND sku=?
+                        """,
+                        (business_id, sku)
+                    ).fetchone()
 
-                conn.execute(
-                    """
-                    INSERT INTO products
-                    (business_id, name, sku, category, purchase_price,
-                     selling_price, stock_quantity, low_stock_limit, unit)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        business_id, name, sku, category, purchase_price,
-                        selling_price, stock_quantity, low_stock_limit, unit
-                    )
+                purchase_price = parse_number(
+                    values.get("purchase_price"),
+                    existing["purchase_price"] if existing else 0,
+                    "purchase_price"
                 )
+
+                selling_price = parse_number(
+                    values.get("selling_price"),
+                    existing["selling_price"] if existing else 0,
+                    "selling_price"
+                )
+
+                stock_quantity = parse_number(
+                    values.get("stock_quantity"),
+                    existing["stock_quantity"] if existing else 0,
+                    "stock_quantity"
+                )
+
+                low_stock_limit = parse_number(
+                    values.get("low_stock_limit"),
+                    existing["low_stock_limit"] if existing else 5,
+                    "low_stock_limit"
+                )
+
+                if existing:
+                    category = category or existing["category"]
+                    unit = unit or existing["unit"]
+
+                    conn.execute(
+                        """
+                        UPDATE products
+                        SET name=?, category=?, purchase_price=?,
+                            selling_price=?, stock_quantity=?,
+                            low_stock_limit=?, unit=?
+                        WHERE id=? AND business_id=?
+                        """,
+                        (
+                            name, category, purchase_price,
+                            selling_price, stock_quantity,
+                            low_stock_limit, unit,
+                            existing["id"], business_id
+                        )
+                    )
+                else:
+                    conn.execute(
+                        """
+                        INSERT INTO products
+                        (business_id, name, sku, category, purchase_price,
+                         selling_price, stock_quantity, low_stock_limit, unit)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            business_id, name, sku, category,
+                            purchase_price, selling_price,
+                            stock_quantity, low_stock_limit, unit
+                        )
+                    )
+
                 imported += 1
 
             except sqlite3.IntegrityError:
                 errors.append({"row": row_number, "reason": "Duplicate SKU; existing product was not changed"})
             except ValueError as error:
-                errors.append({"row": row_number, "reason": str(error)})
+                errors.append({"row": row_number, "reason": str(re.error)})
 
         conn.commit()
         return {
